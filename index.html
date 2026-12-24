@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather</title>
+<style>
+:root{color-scheme:light dark;--bg:#eaf2f8;--ink:#17324a;--soft:#587086;--track:#cfdfeb;--cool:#3b8fc4;--warm:#e9a23b}
+@media(prefers-color-scheme:dark){:root{--bg:#172634;--ink:#e6f0f8;--soft:#96adc0;--track:#2b4052}}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.4 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+h1{font-size:15px}
+#now{color:var(--soft)}
+#temp{font-size:44px;font-weight:300;line-height:1}
+.day{display:grid;grid-template-columns:44px 24px 34px 1fr 34px 40px;gap:8px;align-items:center;padding:5px 0}
+.lo{color:var(--soft);text-align:right}
+.rain{color:var(--cool);font-size:12px;text-align:right}
+.track{height:6px;border-radius:6px;background:var(--track);position:relative}
+.bar{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,var(--cool),var(--warm))}
+</style>
+</head>
+<body>
+<header><div><h1 id="place"></h1><div id="now">Loading forecast…</div></div><div id="temp"></div></header>
+<main id="days"></main>
+<script>
+// Change these, or add ?lat=..&lon=..&name=..&unit=celsius to the URL
+const q = new URLSearchParams(location.search);
+const lat = q.get('lat') || 39.96, lon = q.get('lon') || -83.00;
+const unit = q.get('unit') || 'fahrenheit';
+const $ = id => document.getElementById(id);
+$('place').textContent = q.get('name') || 'Columbus, Ohio';
+
+function look(c){
+  if(c===0) return ['☀️','Clear'];
+  if(c<=2) return ['🌤️','Partly cloudy'];
+  if(c===3) return ['☁️','Cloudy'];
+  if(c<=48) return ['🌫️','Fog'];
+  if(c<=67) return ['🌧️','Rain'];
+  if(c<=77) return ['🌨️','Snow'];
+  if(c<=82) return ['🌦️','Showers'];
+  if(c<=86) return ['🌨️','Snow showers'];
+  return ['⛈️','Thunderstorms'];
+}
+
+async function load(){
+  try{
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=${encodeURIComponent(unit)}&timezone=auto&forecast_days=5`;
+    const res = await fetch(url);
+    if(!res.ok) throw new Error(res.status);
+    const {current, daily} = await res.json();
+    $('temp').textContent = Math.round(current.temperature_2m) + '°';
+    $('now').textContent = look(current.weather_code)[1];
+    const min = Math.min(...daily.temperature_2m_min);
+    const span = Math.max(...daily.temperature_2m_max) - min || 1;
+    $('days').innerHTML = daily.time.map((t,i)=>{
+      const lo = daily.temperature_2m_min[i], hi = daily.temperature_2m_max[i];
+      const [icon,label] = look(daily.weather_code[i]);
+      const name = i ? new Date(t+'T12:00').toLocaleDateString('en-US',{weekday:'short'}) : 'Today';
+      return `<div class="day"><span>${name}</span><span title="${label}">${icon}</span><span class="lo">${Math.round(lo)}°</span><span class="track"><span class="bar" style="left:${(lo-min)/span*100}%;width:${(hi-lo)/span*100}%"></span></span><span>${Math.round(hi)}°</span><span class="rain" title="Chance of precipitation">${daily.precipitation_probability_max[i] ?? 0}%</span></div>`;
+    }).join('');
+  }catch(e){
+    $('now').textContent = 'Forecast unavailable. Reload to try again.';
+  }
+}
+load();
+setInterval(load, 30*60*1000);
+</script>
+</body>
+</html>
